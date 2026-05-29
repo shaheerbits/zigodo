@@ -30,16 +30,16 @@ pub fn main() !void {
     try loadTodos(&todos, allocator);
 
     if (args.len < 2) {
-        std.debug.print("Please provide the command you want to execute!\n", .{});
-        return;
+        return std.debug.print("Please provide the command you want to execute!\n", .{});
     }
 
     const command = args[1];
 
-    if (std.mem.eql(u8, command, "add")) {
+    if (std.mem.eql(u8, command, "help")) {
+        printUsage();
+    } else if (std.mem.eql(u8, command, "add")) {
         if (args.len < 3) {
-            std.debug.print("Please provide a todo name.\n", .{});
-            return;
+            return std.debug.print("Please provide a todo name.\n", .{});
         }
 
         try addTodo(&todos, allocator, args[2]);
@@ -48,26 +48,22 @@ pub fn main() !void {
         listTodos(todos.items);
     } else if (std.mem.eql(u8, command, "done")) {
         if (args.len < 3) {
-            std.debug.print("Please provide todo number!\n", .{});
-            return;
+            return std.debug.print("Please provide todo number!\n", .{});
         }
 
         const index = std.fmt.parseInt(usize, args[2], 10) catch {
-            std.debug.print("Please provide a valid number!\n", .{});
-            return;
+            return std.debug.print("Please provide a valid number!\n", .{});
         };
 
         try markTodoDone(&todos, index);
         try saveTodos(todos.items, allocator);
     } else if (std.mem.eql(u8, command, "delete")) {
         if (args.len < 3) {
-            std.debug.print("Please provide todo number!\n", .{});
-            return;
+            return std.debug.print("Please provide todo number!\n", .{});
         }
 
         const index = std.fmt.parseInt(usize, args[2], 10) catch {
-            std.debug.print("Please provide a valid number!\n", .{});
-            return;
+            return std.debug.print("Please provide a valid number!\n", .{});
         };
 
         deleteTodo(&todos, allocator, index);
@@ -75,9 +71,42 @@ pub fn main() !void {
     } else if (std.mem.eql(u8, command, "clear")) {
         clearTodos(&todos, allocator);
         try saveTodos(todos.items, allocator);
+    } else if (std.mem.eql(u8, command, "edit")) {
+        if (args.len < 4) {
+            return std.debug.print("Please provide todo number and new todo!\n", .{});
+        }
+
+        const index = std.fmt.parseInt(usize, args[2], 10) catch {
+            return std.debug.print("Please provide a valid number!\n", .{});
+        };
+
+        try editTodo(&todos, allocator, index, args[3]);
+        try saveTodos(todos.items, allocator);
     } else {
         std.debug.print("Unknown command: {s}\n", .{command});
     }
+}
+
+fn printUsage() void {
+    std.debug.print(
+        \\---------------------------------------------------------------
+        \\***************************************************************
+        \\---------------------------------------------------------------
+        \\
+        \\ Available Commands:
+        \\
+        \\      add "todo"                 Add a todo
+        \\      list                       Show todos
+        \\      done <number>              Mark todo done
+        \\      edit <number> "new todo"   Edit todo
+        \\      delete <number>            Delete todo
+        \\      clear                      Clear all todos
+        \\      help                       Show commands
+        \\
+        \\---------------------------------------------------------------
+        \\***************************************************************
+        \\---------------------------------------------------------------
+    , .{});
 }
 
 fn saveTodos(todos: []Todo, allocator: Allocator) !void {
@@ -110,8 +139,8 @@ fn loadTodos(todos: *ArrayList(Todo), allocator: Allocator) !void {
     var iter = std.mem.splitScalar(u8, file_content, '\n');
 
     while (iter.next()) |todo_info| {
-        const is_line_empty = todo_info.len == 0;
-        if (is_line_empty) continue;
+        const is_not_todo = todo_info.len < 4;
+        if (is_not_todo) continue;
         const owned_title = try allocator.dupe(u8, todo_info[4..]);
         const completed = std.mem.startsWith(u8, todo_info, "[x] ");
         const todo = Todo{ .title = owned_title, .completed = completed };
@@ -127,6 +156,7 @@ fn addTodo(todos: *ArrayList(Todo), allocator: Allocator, todo_name: []const u8)
 }
 
 fn listTodos(todos: []Todo) void {
+    if (todos.len == 0) return std.debug.print("No todos to list.\n", .{});
     for (todos, 1..) |todo, index| {
         std.debug.print("{d}. {s} {s}\n", .{ index, todo.title, if (todo.completed) "[x]" else "[ ]" });
     }
@@ -164,4 +194,15 @@ fn clearTodos(todos: *ArrayList(Todo), allocator: Allocator) void {
     todos.clearRetainingCapacity();
 }
 
-fn editTodo(todos: *ArrayList(Todo), allocator: Allocator, index: usize, updated_name: []const u8) !void {}
+fn editTodo(todos: *ArrayList(Todo), allocator: Allocator, index: usize, updated_name: []const u8) !void {
+    if (index == 0 or index > todos.items.len) {
+        return std.debug.print("Invalid todo number.\n", .{});
+    }
+
+    const owned_title = try allocator.dupe(u8, updated_name);
+
+    allocator.free(todos.items[index - 1].title);
+    todos.items[index - 1].title = owned_title;
+
+    std.debug.print("Updated todo {d}: {s}\n", .{ index, updated_name });
+}
